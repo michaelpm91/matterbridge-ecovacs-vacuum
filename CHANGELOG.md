@@ -5,6 +5,13 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+### Fixed
+
+- **A room clean no longer shows as "travelling to room" for 90 seconds on the X2.** The serviced area was deliberately held unset until the robot reported which room it was in, so a controller could tell travelling from cleaning, with a 90-second fallback for models that never report one. The X2 never resolves a spot area from its position, so that fallback was not a safety net but the only path: measured live, `CleanReport: spot_area` confirmed cleaning 1.5s after the command while `ServiceArea.currentArea` stayed null until the fallback fired at exactly 90.000s. Apple Home compares `currentArea` against `selectedAreas`, so it reported the robot as still on its way for a minute and a half of actual cleaning. Model definitions now declare `areaReporting`: the X2 family announces the requested room as soon as the clean starts, while models that do report a position keep waiting for it (and keep the fallback). Position reports still drive the area either way, so a robot that moves between rooms keeps correcting it.
+- The `DeebotPosition` handler logs what it sees at debug level. It previously logged nothing, so a position that never resolved to a room was indistinguishable in the logs from one that never arrived — which is what made the above take a live capture to pin down.
+
 ## [0.2.2] - 2026-11-27
 
 ### Changed

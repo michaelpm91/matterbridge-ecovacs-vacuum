@@ -213,11 +213,14 @@ describe('Matter integration', () => {
     expect(attr('rvcOperationalState', 'operationalState')).toBe(OP.Running);
 
     // Apple Home compares CurrentArea with SelectedAreas to tell "cleaning this
-    // room" from "travelling to it". The robot has not reported arriving yet, so
-    // it is genuinely still travelling.
-    expect(attr('serviceArea', 'currentArea')).toBeNull();
+    // room" from "travelling to it". The X2 never resolves a spot area from its
+    // position, so waiting for one left the area unset for the full 90s fallback
+    // while the robot was already cleaning — a minute and a half of "travelling
+    // to room" (observed live). This profile announces the room up front.
+    expect(attr('serviceArea', 'currentArea')).toBe(3);
 
-    // Once it reports the room it is in, that becomes the serviced area
+    // A position report still drives the area, so a robot that does resolve one
+    // keeps correcting it as it moves between rooms.
     eventHandlers['DeebotPosition']?.({ currentSpotAreaID: '2' });
     await settle();
     expect(attr('serviceArea', 'currentArea')).toBe(3);

@@ -27,11 +27,14 @@ export const MODELS: Record<string, ModelDefinition> = {
       'Room cleans must use clean_V2 type=freeClean — SpotArea_V2 is rejected. ' +
       'Cleaning type is selected with setWorkMode (verified live); setSweepMode is a scrubbing toggle, ' +
       'not the vacuum/mop selector, and merely sending it triggers a mop-pad wash at the Omni station. ' +
-      'Clean state must be polled with getCleanInfo_V2 — the classic getCleanInfo is rejected 20003.',
+      'Clean state must be polled with getCleanInfo_V2 — the classic getCleanInfo is rejected 20003. ' +
+      'It never resolves a spot area from its position during a room clean, so the serviced area is ' +
+      'announced immediately rather than waited for.',
     cleanCommand: 'Clean_V2',
     spotAreaStrategy: 'freeClean',
     cleanTypeStrategy: 'workMode',
     cleanStatePoll: 'GetCleanState_V2',
+    areaReporting: 'immediate',
     cleanModes: ['vacuum', 'mop', 'vacuumAndMop', 'mopAfterVacuum'],
     cleanSpeeds: [
       { name: 'Quiet', level: 1, tag: 'quiet' },
@@ -53,6 +56,9 @@ export const DEFAULT_MODEL: ModelDefinition = {
   spotAreaStrategy: 'SpotArea_V2',
   cleanTypeStrategy: 'none',
   cleanStatePoll: 'GetCleanState',
+  // Unknown firmware may well report a position, and waiting for it is the more
+  // accurate of the two. The fallback caps the cost if it never arrives.
+  areaReporting: 'position',
   cleanModes: ['vacuum'],
   cleanSpeeds: [
     { name: 'Quiet', level: 1, tag: 'quiet' },

@@ -496,7 +496,11 @@ export class VacuumDevice {
       // The library derives the room from the robot's coordinates; this is what
       // tells us it has stopped travelling and started cleaning the room.
       const id = position?.currentSpotAreaID;
-      if (!id || id === 'unknown') return;
+      if (!id || id === 'unknown') {
+        this.log.debug(`DeebotPosition: no spot area resolved (currentSpotAreaID=${String(id)})`);
+        return;
+      }
+      this.log.debug(`DeebotPosition: robot reports Ecovacs spot area ${id}`);
       this.reportAreaFromEcovacsId(id);
     });
 
@@ -994,10 +998,17 @@ export class VacuumDevice {
 
   private async startClean(): Promise<void> {
     if (!this.vacbot) return;
-    // Until the robot reports which room it is in, it is on its way there.
-    // Controllers use exactly this to tell travelling from cleaning.
-    this.setCurrentArea(null);
-    this.startAreaFallback();
+    if (this.definition.areaReporting === 'immediate') {
+      // This firmware never resolves a room from its position, so waiting for one
+      // only delays the truth: the robot confirms the clean within seconds while
+      // the area stays unset, and controllers read that as "travelling to room".
+      this.setCurrentArea(this.selectedAreaIds[0] ?? null);
+    } else {
+      // Until the robot reports which room it is in, it is on its way there.
+      // Controllers use exactly this to tell travelling from cleaning.
+      this.setCurrentArea(null);
+      this.startAreaFallback();
+    }
     // Report Running straight away; the robot confirms via CleanReport. Deferred
     // because startClean runs inside the changeToMode command transaction.
     this.cleanState = OP_STATE.Running;

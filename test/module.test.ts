@@ -1188,6 +1188,54 @@ describe('Matterbridge Ecovacs Plugin', () => {
     });
   });
 
+  it('should announce the room immediately on firmware that never reports a position', async () => {
+    // Observed live on the X2: the clean was confirmed 1.5s in, but the serviced
+    // area stayed unset until the 90s fallback fired, so Apple Home showed
+    // "travelling to room" for a minute and a half. That profile announces up front.
+    const rvc = device().rvc;
+    device().vacbot = mockVacbot;
+    expect(device().definition.areaReporting).toBe('immediate');
+    const spy = jest.spyOn(rvc, 'setAttribute').mockResolvedValue(undefined);
+
+    await rvc.executeCommandHandler('selectAreas', { newAreas: [2] }, 'serviceArea');
+    await rvc.executeCommandHandler('changeToMode', { newMode: 2 }, 'rvcRunMode');
+    await settle();
+
+    expect(spy).toHaveBeenCalledWith('serviceArea', 'currentArea', 2, expect.anything());
+    expect(spy).not.toHaveBeenCalledWith('serviceArea', 'currentArea', null, expect.anything());
+
+    spy.mockRestore();
+    device().selectedAreaIds = [];
+  });
+
+  it('should wait for a position report, then fall back, when the model reports one', async () => {
+    // The other branch: hold the area unset so a controller can distinguish
+    // travelling from cleaning, and assume arrival only if nothing ever arrives.
+    const rvc = device().rvc;
+    device().vacbot = mockVacbot;
+    const original = device().definition;
+    device().definition = { ...original, areaReporting: 'position' };
+    const spy = jest.spyOn(rvc, 'setAttribute').mockResolvedValue(undefined);
+
+    await rvc.executeCommandHandler('selectAreas', { newAreas: [2] }, 'serviceArea');
+    await rvc.executeCommandHandler('changeToMode', { newMode: 2 }, 'rvcRunMode');
+    await settle();
+
+    // Still on its way: unset, and definitely not claiming the room yet.
+    expect(spy).toHaveBeenCalledWith('serviceArea', 'currentArea', null, expect.anything());
+    expect(spy).not.toHaveBeenCalledWith('serviceArea', 'currentArea', 2, expect.anything());
+
+    // Nothing reported for 90s — assume it arrived rather than claim travelling forever.
+    jest.advanceTimersByTime(90_001);
+    await settle();
+    expect(spy).toHaveBeenCalledWith('serviceArea', 'currentArea', 2, expect.anything());
+
+    spy.mockRestore();
+    device().definition = original;
+    device().selectedAreaIds = [];
+    device().clearAreaFallback();
+  });
+
   it('should set mop work mode for Mop spot area clean', async () => {
     const rvc = device().rvc;
     device().vacbot = mockVacbot;

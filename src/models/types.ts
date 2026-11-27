@@ -32,6 +32,21 @@ export type CleanSpeedTag = 'quiet' | 'auto' | 'quick' | 'deepClean' | 'max';
  */
 export type SpotAreaStrategy = 'freeClean' | 'SpotArea_V2' | 'SpotArea' | 'none';
 
+/**
+ * When a room clean announces which area is being serviced:
+ * - `position`  — leave it unset until the robot reports the room it is in, so a
+ *                 controller can tell travelling to a room from cleaning it.
+ *                 Needs the robot to resolve its coordinates against the decoded
+ *                 map; a 90-second fallback assumes arrival if it never does.
+ * - `immediate` — announce the requested room as soon as the clean starts.
+ *                 For firmware that never resolves a position, `position` buys
+ *                 nothing and costs the full fallback: verified live on the X2,
+ *                 where `CleanReport: spot_area` confirmed cleaning 1.5s in
+ *                 while the area stayed unset for the whole 90s, so Apple Home
+ *                 showed "travelling to room" for a minute and a half.
+ */
+export type AreaReportStrategy = 'position' | 'immediate';
+
 /** One suction intensity level offered in the Matter clean mode cluster. */
 export interface CleanSpeedDefinition {
   /** Label shown in the controller UI, e.g. 'Quiet'. */
@@ -78,6 +93,11 @@ export interface ModelDefinition {
    * - `none`             — never poll; rely solely on pushed CleanReport events.
    */
   cleanStatePoll: 'GetCleanState' | 'GetCleanState_V2' | 'none';
+  /**
+   * When the serviced area is announced during a room clean. Robots that never
+   * resolve their position should use `immediate`; see {@link AreaReportStrategy}.
+   */
+  areaReporting: AreaReportStrategy;
   /** Cleaning type modes to expose. Order is preserved; the first entry is the default. */
   cleanModes: CleanModeKey[];
   /** Suction intensity levels to expose. Empty array hides the speed picker. */
