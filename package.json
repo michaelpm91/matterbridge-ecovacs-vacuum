@@ -57,7 +57,7 @@
     "clean": "npx shx rm -rf *.tsbuildinfo dist",
     "cleanBuild": "npm run clean && npm run build",
     "cleanBuildProduction": "npm run clean && npm run buildProduction",
-    "deepClean": "npm run clean && npx shx rm -rf coverage jest temp package-lock.json npm-shrinkwrap.json .cache/* .cache/.[!.]* .cache/..?* node_modules/* node_modules/.[!.]* node_modules/..?*",
+    "deepClean": "npm run clean && npx shx rm -rf coverage jest temp npm-shrinkwrap.json .cache/* .cache/.[!.]* .cache/..?* node_modules/* node_modules/.[!.]* node_modules/..?*",
     "watch": "tsc --watch",
     "test": "cross-env NODE_OPTIONS=\"--experimental-vm-modules --no-warnings\" jest --maxWorkers=100%",
     "test:watch": "cross-env NODE_OPTIONS=\"--experimental-vm-modules --no-warnings\" jest --maxWorkers=100% --watch",
@@ -70,7 +70,7 @@
     "debug:connect": "node scripts/debug-ecovacs.mjs",
     "debug:commands": "node scripts/test-commands.mjs",
     "runMeBeforePublish": "npm run cleanBuild && npm run lint && npm run format:check && npm run test:coverage && npm run build",
-    "prepublishOnly": "npm run cleanBuildProduction && npm pkg delete devDependencies scripts && npx shx rm -rf node_modules/* node_modules/.[!.]* node_modules/..?* package-lock.json npm-shrinkwrap.json && npm install --omit=dev && npm shrinkwrap --omit=dev",
+    "prepublishOnly": "npm run cleanBuildProduction && npm pkg delete devDependencies scripts && npx shx rm -rf node_modules/* node_modules/.[!.]* node_modules/..?* npm-shrinkwrap.json && npm install --omit=dev && npm shrinkwrap --omit=dev",
     "dev:link": "npm link --no-fund --no-audit matterbridge",
     "reset": "npm run deepClean && npm install --no-fund --no-audit && npm link --no-fund --no-audit matterbridge && npm run build",
     "matterbridge:add": "matterbridge -add .",
@@ -78,8 +78,8 @@
     "matterbridge:enable": "matterbridge -enable .",
     "matterbridge:disable": "matterbridge -disable .",
     "matterbridge:list": "matterbridge -list",
-    "npmPack": "npx shx cp package.json package.json.backup && npm run prepublishOnly && npm pack && npx shx cp package.json.backup package.json && npx shx rm -f package.json.backup && npm run reset",
-    "npmPackDev": "npx shx cp package.json package.json.backup && node scripts/version.mjs dev && npm run prepublishOnly && npm pack && npx shx cp package.json.backup package.json && npx shx rm -f package.json.backup && npm run reset",
+    "npmPack": "npx shx cp package.json package.json.backup && npx shx cp package-lock.json package-lock.json.backup && npm run prepublishOnly && npm pack && npx shx cp package.json.backup package.json && npx shx cp package-lock.json.backup package-lock.json && npx shx rm -f package.json.backup package-lock.json.backup && npm run reset",
+    "npmPackDev": "npx shx cp package.json package.json.backup && npx shx cp package-lock.json package-lock.json.backup && node scripts/version.mjs dev && npm run prepublishOnly && npm pack && npx shx cp package.json.backup package.json && npx shx cp package-lock.json.backup package-lock.json && npx shx rm -f package.json.backup package-lock.json.backup && npm run reset",
     "version:stamp": "node scripts/version.mjs"
   },
   "dependencies": {

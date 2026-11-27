@@ -31,6 +31,8 @@ npm install -g matterbridge-ecovacs-vacuum
 matterbridge -add matterbridge-ecovacs-vacuum
 ```
 
+> **If the install fails with a 504 from `github.com/dodo/reconnect-core`**, that is not this plugin. `ecovacs-deebot` reaches older XMPP-era robots through `simple-xmpp`, which depends on `reconnect-core` by GitHub tarball URL rather than from the npm registry — so installing needs GitHub to be reachable, and a GitHub outage fails the install. Retry later, or install once while it is up: the tarball is then cached. It cannot be substituted for the registry package of the same name, which is a different fork missing the `opts.emitter` support `node-xmpp-core` relies on.
+
 ## Configuration
 
 Configure through the Matterbridge frontend:
@@ -120,6 +122,8 @@ npm run lint
 npm run npmPackDev   # 0.2.1-dev.<yyyymmddHHmm>.<sha7>.tgz — stamped with the current commit
 npm run npmPack      # plain 0.2.1.tgz
 ```
+
+`prepublishOnly` deliberately keeps `package-lock.json` while clearing everything else. Without it npm re-resolves the whole tree from source, and `reconnect-core` (see [Installation](#installation)) comes from a GitHub tarball — so a GitHub outage breaks publishing even though every package is already in the local npm cache. Retaining the lockfile lets the cache satisfy it. The cost is that the shrinkwrap keeps the nesting the dev tree had rather than re-hoisting from scratch: verified against 0.2.1 as the same 190 packages at the same versions with no dev entries, just a few listed at nested rather than hoisted paths.
 
 Both build a production tarball (prod-only dependencies, shrinkwrapped), then restore your dev setup. Prefer `npmPackDev` for iterative testing: Matterbridge keys plugins by name+version, so re-uploading the same version risks testing stale code, and the embedded SHA tells you exactly which commit is running.
 

@@ -7,6 +7,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [0.2.2] - 2026-11-27
 
+### Changed
+
+- **Packing and publishing no longer delete `package-lock.json`.** `ecovacs-deebot` reaches XMPP-era robots through `simple-xmpp`, which depends on `reconnect-core` by GitHub tarball URL rather than from the npm registry. Without the lockfile npm re-resolves that URL from source, so a GitHub outage broke `npm publish`, `npm run npmPack` and `npm run reset` outright — even with every package already in the local npm cache. Retaining the lockfile lets the cache satisfy it. Verified against 0.2.1: the same 190 packages at the same versions with no dev entries, differing only in that a few are listed at nested rather than hoisted paths. The registry package of the same name cannot be substituted — it is a different fork, missing the `opts.emitter` support `node-xmpp-core` depends on.
+- `npmPack`/`npmPackDev` restore `package-lock.json` as well as `package.json`, so packing a tarball no longer leaves unrelated dependency drift in the committed lockfile.
+
 ### Fixed
 
 - **The plugin now recovers when the Ecovacs cloud stops accepting its session.** Access tokens lapse after about a week, and from then on every command came back as error 3 (`RequestOAuthError: Authentication error`) while the MQTT socket stayed open. Nothing closed, so the only reconnect trigger — the socket's `close` event — could never fire, and the plugin went on polling a session it could no longer use: observed live running that way for roughly 13 days, logging three errors every 90 seconds and never reconnecting, with the robot absent from the bridge throughout. Error 3 is now treated as a session failure: the cached token is discarded so the next connect logs in afresh, and a reconnect is scheduled. A single keepalive poll raises one error per command it sent, so the three that arrive together produce one reconnect rather than three.
