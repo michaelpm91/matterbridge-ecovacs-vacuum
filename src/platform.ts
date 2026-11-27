@@ -68,6 +68,13 @@ export class EcovacsPlatform extends MatterbridgeDynamicPlatform {
   /** Reconnect timer — pending setTimeout handle when waiting to reconnect */
   private reconnectTimer: ReturnType<typeof setTimeout> | null = null;
 
+  /**
+   * True from the moment a session expiry is picked up until its reconnect is
+   * scheduled. Separate from {@link isReconnecting} because it has to be set
+   * synchronously, before the cached session is cleared.
+   */
+  private sessionExpiryPending: boolean = false;
+
   /** True while a reconnect attempt is in progress; prevents concurrent attempts */
   private isReconnecting: boolean = false;
 
@@ -241,7 +248,13 @@ export class EcovacsPlatform extends MatterbridgeDynamicPlatform {
         this.vacuums.set(vacuum.did, device);
       }
 
-      device.attach(api, vacuum, () => this.scheduleReconnect(cfg), EcoVacsAPI);
+      device.attach(
+        api,
+        vacuum,
+        () => this.scheduleReconnect(cfg),
+        EcoVacsAPI,
+        () => void this.handleSessionExpired(cfg),
+      );
     }
   }
 
@@ -277,6 +290,40 @@ export class EcovacsPlatform extends MatterbridgeDynamicPlatform {
     await this.context?.set<string>(DEVICE_ID_KEY, derived);
     this.log.info(`Generated Ecovacs device ID: ${derived} (from hostname '${os.hostname()}', now persisted)`);
     return derived;
+  }
+
+  /**
+   * Recover from the cloud rejecting our session.
+   *
+   * The access token lapses after about a week, and from then on every command
+   * comes back as an authentication error while the MQTT socket stays open. No
+   * close event is ever emitted, so {@link scheduleReconnect}'s usual trigger
+   * cannot fire and the plugin would poll a dead session indefinitely.
+   *
+   * The cached token is dropped first so the reconnect performs a full login
+   * instead of replaying the token we already know is refused. Re-entry is
+   * guarded the same way as a reconnect, because a single keepalive poll raises
+   * one of these per command it sent.
+   *
+   * @param {EcovacsPlatformConfig} cfg - The platform configuration containing credentials and region.
+   */
+  private async handleSessionExpired(cfg: EcovacsPlatformConfig): Promise<void> {
+    if (this.isShuttingDown || this.isReconnecting || this.reconnectTimer || this.sessionExpiryPending) return;
+    // Claim the work before the first await. A keepalive poll raises one of these
+    // per command it sent, and those arrive synchronously — so without a flag set
+    // here, all three pass the guard before any of them reaches scheduleReconnect.
+    this.sessionExpiryPending = true;
+    try {
+      try {
+        await this.context?.remove(SESSION_KEY);
+        this.log.info('Discarded the cached Ecovacs session — the next connect will log in afresh');
+      } catch (err: unknown) {
+        this.log.debug(`Could not clear the cached Ecovacs session: ${String(err)}`);
+      }
+      this.scheduleReconnect(cfg);
+    } finally {
+      this.sessionExpiryPending = false;
+    }
   }
 
   /**

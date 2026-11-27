@@ -19,6 +19,7 @@ import {
   buildSupportedCleanModes,
   CLEAN_MODE_NUMBER,
   ECOVACS_EXTRA_DESCRIPTIONS,
+  ECOVACS_SESSION_ERROR_CODES,
   ECOVACS_TO_RVC_ERROR,
   ECOVACS_WORK_MODE,
   OP_STATE,
@@ -210,6 +211,9 @@ export class VacuumDevice {
   /** Tail of the serialised endpoint writes; see {@link enqueueWrite}. */
   private writeQueue: Promise<void> = Promise.resolve();
 
+  // Set by attach(); notifies the platform that our cloud session is dead.
+  private onSessionExpired: () => void = () => undefined;
+
   /**
    * True when the robot is paused (either by our pause command or CleanReport: pause).
    * Used to send vacbot.resume() instead of startClean() when HomeKit sends changeToMode
@@ -273,10 +277,12 @@ export class VacuumDevice {
    * @param {EcovacsVacuum} vacuum - The (fresh) device-list record for this robot.
    * @param {() => void} onConnectionLost - Invoked when the MQTT connection closes unexpectedly.
    * @param {object} EcoVacsAPIClass - The EcoVacsAPI class (for the REALM constant).
+   * @param {() => void} onSessionExpired - Invoked when the cloud rejects our session (see {@link ECOVACS_SESSION_ERROR_CODES}).
    */
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  attach(api: any, vacuum: EcovacsVacuum, onConnectionLost: () => void, EcoVacsAPIClass: any): void {
+  attach(api: any, vacuum: EcovacsVacuum, onConnectionLost: () => void, EcoVacsAPIClass: any, onSessionExpired: () => void = () => undefined): void {
     this.vacuum = vacuum;
+    this.onSessionExpired = onSessionExpired;
     this.vacbot = api.getVacBot(api.uid, EcoVacsAPIClass.REALM, api.resource, api.user_access_token, vacuum);
 
     // Reconnect when the MQTT connection closes unexpectedly.
@@ -510,6 +516,15 @@ export class VacuumDevice {
       // alert on an otherwise healthy vacuum.
       if (Number(code) < 0) {
         this.log.debug(`Ignoring library-internal error code ${code}`);
+        return;
+      }
+      // A dead cloud session is not a robot fault. Reporting it as one puts the
+      // endpoint into Error, so controllers show an alert on a healthy vacuum —
+      // and, worse, nothing would ever reconnect: the MQTT socket stays open, so
+      // the close event the reconnect used to depend on never arrives.
+      if (ECOVACS_SESSION_ERROR_CODES.has(code)) {
+        this.log.error(`Ecovacs session is no longer valid (error ${code}: ${ECOVACS_EXTRA_DESCRIPTIONS[code] ?? 'authentication error'}) — reconnecting`);
+        this.onSessionExpired();
         return;
       }
       const rvcError = ECOVACS_TO_RVC_ERROR[code] ?? RVC_ERROR.UnableToCompleteOperation;

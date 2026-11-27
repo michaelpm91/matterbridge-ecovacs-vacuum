@@ -98,9 +98,24 @@ export const ECOVACS_TO_RVC_ERROR: Record<string, number> = {
  * Human-readable descriptions for Ecovacs error codes not in the library's errorCodes.json.
  */
 export const ECOVACS_EXTRA_DESCRIPTIONS: Record<string, string> = {
+  '3': 'Ecovacs cloud session no longer accepted (RequestOAuthError: Authentication error)',
   '322': 'Clean water tank empty — top up required',
   '323': 'Dirty water tank full — empty required',
 };
+
+/**
+ * Error codes that mean our cloud session is dead, not that the robot has a
+ * fault.
+ *
+ * Ecovacs access tokens last about a week. Once one lapses, every command is
+ * rejected with code 3 while the MQTT socket stays up, so nothing closes and
+ * the plugin keeps polling a connection it can no longer use — observed live
+ * running for ~13 days that way, logging three of these every 90 seconds and
+ * never reconnecting. Treating the code as a session failure both drives the
+ * reconnect and keeps a cloud problem from being reported to controllers as a
+ * fault on a perfectly healthy vacuum.
+ */
+export const ECOVACS_SESSION_ERROR_CODES: ReadonlySet<string> = new Set(['3']);
 
 /** PowerSource cluster: BatChargeLevel values */
 export const BAT_CHARGE_LEVEL = {

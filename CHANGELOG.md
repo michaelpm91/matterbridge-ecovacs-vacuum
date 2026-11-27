@@ -5,6 +5,13 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+### Fixed
+
+- **The plugin now recovers when the Ecovacs cloud stops accepting its session.** Access tokens lapse after about a week, and from then on every command came back as error 3 (`RequestOAuthError: Authentication error`) while the MQTT socket stayed open. Nothing closed, so the only reconnect trigger — the socket's `close` event — could never fire, and the plugin went on polling a session it could no longer use: observed live running that way for roughly 13 days, logging three errors every 90 seconds and never reconnecting, with the robot absent from the bridge throughout. Error 3 is now treated as a session failure: the cached token is discarded so the next connect logs in afresh, and a reconnect is scheduled. A single keepalive poll raises one error per command it sent, so the three that arrive together produce one reconnect rather than three.
+- **An expired cloud session is no longer reported to controllers as a fault on the vacuum.** Error 3 had no mapping, so it fell through to `UnableToCompleteOperation` and put the Matter endpoint into `Error` — a cloud problem showing as an alert on a perfectly healthy robot. This is the same trap already fixed for the library's negative codes, which error 3 escaped by being positive.
+
 ## [0.2.1] - 2026-09-05
 
 First release published to npm, under the new name.

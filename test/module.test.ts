@@ -1291,6 +1291,57 @@ describe('Matterbridge Ecovacs Plugin', () => {
     expect(mockLog.debug).toHaveBeenCalledWith(expect.stringContaining('Keepalive poll error'));
   });
 
+  it('should recover from an expired cloud session instead of faulting the vacuum', async () => {
+    // Observed live: the access token lapsed, every command came back as error 3,
+    // and because the MQTT socket stayed open nothing ever closed — so the plugin
+    // polled a dead session for ~13 days, three errors every 90s, never
+    // reconnecting. Error 3 must drive the reconnect, not a device fault.
+    const spy = jest.spyOn(device().rvc, 'setAttribute').mockResolvedValue(undefined);
+    mockContext.remove.mockClear();
+
+    eventHandlers['ErrorCode']?.('3');
+    await settle();
+
+    // A dead cloud session is not a robot fault: controllers must not be told one.
+    expect(spy).not.toHaveBeenCalledWith('rvcOperationalState', 'operationalError', expect.anything(), expect.anything());
+    expect(mockLog.error).toHaveBeenCalledWith(expect.stringContaining('Ecovacs session is no longer valid'));
+    // The dead token is dropped so the reconnect logs in afresh rather than
+    // replaying a token we already know is refused.
+    expect(mockContext.remove).toHaveBeenCalledWith('ecovacsSession');
+    expect(mockLog.info).toHaveBeenCalledWith(expect.stringContaining('Scheduling Ecovacs reconnect'));
+
+    spy.mockRestore();
+    (instance as any).isReconnecting = false;
+    if ((instance as any).reconnectTimer) {
+      clearTimeout((instance as any).reconnectTimer);
+      (instance as any).reconnectTimer = null;
+    }
+    (instance as any).reconnectAttempt = 0;
+  });
+
+  it('should schedule only one reconnect for a burst of session errors', async () => {
+    // One keepalive poll sends three commands, so a lapsed token raises three
+    // error 3s within milliseconds. That must not mean three reconnects.
+    mockContext.remove.mockClear();
+    const infoCalls = () => mockLog.info.mock.calls.filter((c: any[]) => String(c[0]).includes('Scheduling Ecovacs reconnect')).length;
+    const before = infoCalls();
+
+    eventHandlers['ErrorCode']?.('3');
+    eventHandlers['ErrorCode']?.('3');
+    eventHandlers['ErrorCode']?.('3');
+    await settle();
+
+    expect(infoCalls() - before).toBe(1);
+    expect(mockContext.remove).toHaveBeenCalledTimes(1);
+
+    (instance as any).isReconnecting = false;
+    if ((instance as any).reconnectTimer) {
+      clearTimeout((instance as any).reconnectTimer);
+      (instance as any).reconnectTimer = null;
+    }
+    (instance as any).reconnectAttempt = 0;
+  });
+
   it('should no-op in scheduleReconnect when shutdown raced the timer', async () => {
     const cfg = { ...mockConfig } as any;
     instance.scheduleReconnect(cfg);
